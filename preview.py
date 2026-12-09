@@ -73,9 +73,9 @@ def render_page(spec, font, frames):
     bar = int(bar)
     pixels = {}
     x = 0
-    if sprite == "2":  # the clock: hours, a 2 px gap, minutes
+    if sprite == "2":  # the clock: hours, a 1 px gap, minutes in grey
         draw_text(pixels, font, 0, 6, time.strftime("%H"), WHITE)
-        draw_text(pixels, font, 9, 6, time.strftime("%M"), WHITE)
+        draw_text(pixels, font, 8, 6, time.strftime("%M"), (120, 120, 120))
         x = 17
     elif sprite in frames:
         for y, row in enumerate(frames[sprite]):

@@ -139,6 +139,7 @@ const uint16_t RED = matrix.Color(255, 30, 30);
 const uint16_t AMBER = matrix.Color(255, 140, 0);
 const uint16_t WHITE = matrix.Color(200, 200, 200);
 const uint16_t DIM = matrix.Color(40, 40, 40);
+const uint16_t MINUTE_GREY = matrix.Color(120, 120, 120);
 
 struct Page {
   char label[10];
@@ -429,7 +430,8 @@ void drawCat(bool stale) {
   }
 }
 
-// Hours and minutes in the small font on columns 0-15, a 2 px gap between them.
+// Hours and minutes in the small font on columns 0-14, the minutes in grey so they
+// stay apart from the hours with only a 1 px gap.
 void drawClock(bool stale) {
   if (!haveTime) return;
   uint32_t day, seconds;
@@ -437,9 +439,8 @@ void drawClock(bool stale) {
   char hours[3], minutes[3];
   snprintf(hours, sizeof(hours), "%02lu", (unsigned long)(seconds / 3600));
   snprintf(minutes, sizeof(minutes), "%02lu", (unsigned long)(seconds / 60 % 60));
-  uint16_t color = stale ? DIM : WHITE;
-  drawSmallText(0, hours, color);
-  drawSmallText(9, minutes, color);
+  drawSmallText(0, hours, stale ? DIM : WHITE);
+  drawSmallText(8, minutes, stale ? DIM : MINUTE_GREY);
 }
 
 // A value right-aligned in [x, x + width) with a bar under it. Red from 90%.
