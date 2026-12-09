@@ -38,7 +38,7 @@ ADDRESSES = HERE / ".clock-addresses"  # where the clock was found before, newes
 CALENDAR_SECONDS = 300  # Morgen allows 300 points per 15 minutes; a list costs 10
 
 AMBER, WHITE = "FF8C00", "C8C8C8"
-CLAUDE, CHATGPT, OPENCODE = "D97757", "10A37F", "5B9BFF"
+CLAUDE, CHATGPT = "D97757", "10A37F"
 NS_YELLOW = "FFC917"
 MEETING_BLUE = "4DA3FF"
 TRAIN_RED = "E8342A"
@@ -107,25 +107,6 @@ def codex_session():
             used, resets_at = found[-1]
             return 0 if int(resets_at) < time.time() else round(float(used))
     return None
-
-
-def opencode_go_session():
-    """Used percent of OpenCode Go's 5-hour limit, from its usage endpoint.
-
-    Returns None without an active Go subscription (the endpoint answers 403).
-    """
-    auth = json.loads((HOME / ".local" / "share" / "opencode" / "auth.json").read_text())
-    request = urllib.request.Request(
-        "https://opencode.ai/inference/go/v1/usage",
-        headers={"Authorization": "Bearer " + auth["opencode-go"]["key"],
-                 "User-Agent": "desk-display"})
-    try:
-        with urllib.request.urlopen(request, timeout=10) as res:
-            return round(json.load(res)["usage"]["rolling"]["percent"])
-    except urllib.error.HTTPError as error:
-        if error.code == 403:
-            return None
-        raise
 
 
 def is_clock(address, timeout):
@@ -403,10 +384,6 @@ def build_pages(args, done):
             pr = waiting[0]
             review = {"id": pr["url"], "url": pr["url"],
                       "text": "%s #%d %s" % (pr["author"]["login"], pr["number"], pr["title"])}
-
-    go = session("opencode go", opencode_go_session)
-    if go is not None:  # no figure (e.g. no subscription): leave the page out
-        pages.append(page("OC GO", OPENCODE, min(go, 99), bar=go))
 
     try:
         train = next_train()

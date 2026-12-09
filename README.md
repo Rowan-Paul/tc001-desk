@@ -110,7 +110,6 @@ from 90%.
 | `REVIEW` | open PRs requesting your review; hidden when there are none | `gh search prs` |
 | time + countdown | the current time. Before 16:00: the time until your next meeting from Morgen, behind a calendar icon, in blue (amber in the last 10 minutes; a bare number is minutes, `3h` is hours, from 100 minutes up). From 16:00: behind a red steam locomotive, in yellow, the minutes until the next train from Nijmegen Dukenburg to Zutphen or Arnhem | `rijdendetreinen.nl` departure board (undocumented) |
 | battery + sun | the clock's battery level and display brightness, in percent; the middle button opens brightness here | the clock's own `/state` |
-| `OC GO` | OpenCode Go session used; hidden without a subscription | `opencode.ai/inference/go/v1/usage` |
 
 `preview.py` renders pages to a PNG, to judge a design before flashing. It needs
 `pip install pillow` in the venv.
