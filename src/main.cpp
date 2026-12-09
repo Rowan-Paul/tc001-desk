@@ -458,7 +458,8 @@ void drawMeter(uint8_t x, uint8_t width, const char *value, uint16_t valueColor,
   uint8_t filled = (uint16_t)bar * width / 100;
   if (bar > 0 && filled == 0) filled = 1;
   matrix.drawFastHLine(x, 7, width, DIM);
-  matrix.drawFastHLine(x, 7, filled, hot ? RED : barColor);
+  // Adafruit GFX draws 2 px for a 0 px line, so skip it.
+  if (filled) matrix.drawFastHLine(x, 7, filled, hot ? RED : barColor);
 }
 
 // A PR waits for review: blink the top-right pixel, whatever page is showing.
