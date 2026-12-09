@@ -10,7 +10,8 @@ PRs that request your review can be approved or rejected with the clock's button
 
 - `src/main.cpp`: the firmware. It only serves HTTP (`/state`, `/data`, `/pr`,
   `/result`); it never calls out, so it works from a guest network.
-- `desk.py`: runs on the Mac, pushes data every 2 seconds and polls the buttons.
+- `desk.py`: runs on the Mac, pushes data every 2 seconds and gets the buttons back in
+  the answer.
 - `secrets.ini`: shared API token, compiled into the firmware and read by
   `desk.py`. Not in git. Create it with a `[secrets]` section and a `token` key.
   An optional `morgen_key` (from platform.morgen.so, Developers API) enables the
@@ -93,9 +94,13 @@ launchctl bootout gui/$(id -u)/local.tc001-desk        # stop until the next log
 - Brightness: on the battery page, middle opens it; left = dimmer, right = brighter,
   middle = save. It also saves by itself after 8 seconds.
   One step below the dimmest is AUTO, which follows the light sensor (blue sun).
-- The display switches off at 18:00 (`OFF_HOUR` in `src/main.cpp`). Any button
-  switches it back on for the rest of the day; otherwise it returns the next
-  morning once `desk.py` feeds it again. The clock gets the time from `desk.py`.
+- The display switches off at 18:00 (`OFF_HOUR` in `src/main.cpp`) and the clock goes
+  to sleep with Wi-Fi off, to save the battery. Any button wakes it for the rest of
+  the day; it needs a few seconds to rejoin Wi-Fi. Otherwise it sleeps until 07:00
+  and then looks for `desk.py` for a minute every 10 minutes, so in the morning it
+  can take up to 10 minutes to come back (or press a button). While it sleeps it
+  can't be reached, also not for a firmware update. The clock gets the time from
+  `desk.py`.
 - Review: left = thumbs up (approve), right = thumbs down (request changes),
   middle = confirm. Middle without a selection goes back to the desk.
 

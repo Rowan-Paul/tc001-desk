@@ -454,9 +454,9 @@ def main():
             shown += pages[1:]
             fields["n"] = len(shown)
             fields.update({"p%d" % index: item for index, item in enumerate(shown)})
-            clock.post("/data", **fields)
-
-            state = clock.state()
+            answer = clock.post("/data", **fields)
+            # /data answers with the state; firmware from before that only says "ok".
+            state = json.loads(answer) if answer.startswith(b"{") else clock.state()
             wanted = review["id"] if review else ""
             if state["mode"] == MODE_SENT and review and state["id"] == review["id"] \
                     and state["decision"] in ("up", "down"):
@@ -470,7 +470,8 @@ def main():
             elif state["id"] != wanted and state["mode"] != MODE_SENT:
                 clock.post("/pr", id=wanted, text=review["text"] if review else "")
         except (urllib.error.URLError, OSError, ValueError) as error:
-            print(time.strftime("%H:%M:%S"), "clock unreachable:", error)
+            if clock.failures <= 1:  # once per outage: the clock sleeps every night
+                print(time.strftime("%H:%M:%S"), "clock unreachable:", error)
         time.sleep(FAST_SECONDS)
 
 

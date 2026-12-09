@@ -13,8 +13,9 @@
 // opens brightness. Left = dimmer, right = brighter, middle = save and leave. One
 // step below the dimmest is AUTO, which follows the light sensor.
 //
-// The display switches off at OFF_HOUR. A button press switches it back on for the
-// rest of the day; otherwise it comes back the next morning once the Mac feeds it.
+// The display switches off at OFF_HOUR and the clock then sleeps with Wi-Fi off. A
+// button press wakes it for the rest of the day; otherwise it comes back the next
+// morning once the Mac feeds it (see "Sleep" below).
 //
 // Review mode: the PR scrolls by. Left = thumbs up, right = thumbs down, middle =
 // confirm (or leave, when nothing is selected).
@@ -30,7 +31,9 @@
 #include <WebServer.h>
 #include <Wire.h>
 #include <WiFiManager.h>
+#include <driver/gpio.h>
 #include <esp_ota_ops.h>
+#include <esp_sleep.h>
 #include <mbedtls/md.h>
 #include <mbedtls/pk.h>
 
@@ -293,7 +296,7 @@ void readSensors() {
 String firmwareMd5;           // of the running firmware, so the Mac can tell which build this is
 bool firmwarePending = false; // freshly updated and not yet proven to work
 
-void handleState() {
+String stateJson() {
   // AWTRIX's range for this battery divider (475-665), which is on a 10-bit scale;
   // analogRead() here is 12-bit.
   int battery = constrain(map(batteryRaw / 4, 475, 665, 0, 100), 0, 100);
@@ -303,9 +306,10 @@ void handleState() {
   json += ",\"auto\":" + String(autoBrightness ? 1 : 0) + ",\"display\":" + String(displayOff ? 0 : 1);
   if (climateOk) json += ",\"temperature\":" + String(temperature, 1) + ",\"humidity\":" + String(humidity, 0);
   json += ",\"md5\":\"" + firmwareMd5 + "\",\"pending\":" + String(firmwarePending ? 1 : 0);
-  json += "}";
-  server.send(200, "application/json", json);
+  return json + "}";
 }
+
+void handleState() { server.send(200, "application/json", stateJson()); }
 
 // Returns field number `index` of a "a|b|c" string.
 String field(const String &raw, uint8_t index) {
@@ -336,7 +340,9 @@ void parseImage(uint8_t index, const String &arg) {
 // cpu=0..100, n=page count,
 // p0..p7 = "label|RRGGBB|value|bar|sprite", optionally followed by "|RRGGBB" (the
 // value's colour, white by default) and "|value2|bar2" (which makes it a dual page),
-// or an image page as parseImage() describes
+// or an image page as parseImage() describes.
+// Answers with the same JSON as /state, so the Mac needs one call per round: every
+// call wakes the radio from modem sleep.
 void handleData() {
   if (!authorized()) return;
   cpu = constrain(server.arg("cpu").toInt(), 0, 100);
@@ -375,7 +381,7 @@ void handleData() {
 
   haveData = true;
   dataSince = millis();
-  server.send(200, "text/plain", "ok\n");
+  server.send(200, "application/json", stateJson());
 }
 
 void handlePr() {
@@ -685,13 +691,15 @@ void showStatus(const char *text) {
 }
 
 // Blocks until the clock is online, alternating between the remembered networks and
-// the setup access point.
-void connectWifi() {
+// the setup access point. Quiet: one try at the remembered networks, nothing on the
+// display; false when none of them is in range.
+bool connectWifi(bool quiet = false) {
   wifiStore.begin("wifi");
   if (serverRunning) server.stop(); // the setup page needs port 80
   while (WiFi.status() != WL_CONNECTED) {
-    showStatus("WIFI");
+    if (!quiet) showStatus("WIFI");
     if (joinKnownWifi()) break;
+    if (quiet) return false;
     showStatus("SETUP");
     WiFiManager wifiManager;
     wifiManager.setHostname("tc001-desk");
@@ -702,6 +710,7 @@ void connectWifi() {
   if (serverRunning) server.begin();
   Serial.print("IP: ");
   Serial.println(WiFi.localIP());
+  return true;
 }
 
 // --- Firmware updates over Wi-Fi -----------------------------------------------------------
@@ -861,7 +870,57 @@ void checkRollbackButtons() {
   }
 }
 
+// --- Sleep ---------------------------------------------------------------------------------
+// While the display is off the clock is in light sleep with Wi-Fi off, so it can't be
+// reached. A button wakes it at once. Otherwise it sleeps until ON_HOUR and from then
+// on looks for the Mac every MAC_CHECK_SECONDS: join Wi-Fi, stay up for MAC_WAIT_MS,
+// and sleep again when nothing fed it.
+#define MAC_WAIT_MS 60000
+#define MAC_CHECK_SECONDS 600
+
+const gpio_num_t BUTTON_PINS[] = {(gpio_num_t)PIN_BUTTON_LEFT, (gpio_num_t)PIN_BUTTON_MIDDLE,
+                                  (gpio_num_t)PIN_BUTTON_RIGHT};
+unsigned long awakeSince = 0;
+
+// Sleeps until a button is pressed or the time is up; true for a button. Leaves Wi-Fi off.
+bool lightSleep(uint32_t seconds) {
+  matrix.fillScreen(0);
+  matrix.show();
+  delay(200); // let the answer to the request that sent us to sleep get out
+  WiFi.mode(WIFI_OFF);
+  delay(100); // let the Wi-Fi task notice, or WiFi.status() still says connected afterwards
+  Serial.flush();
+  for (gpio_num_t pin : BUTTON_PINS) gpio_wakeup_enable(pin, GPIO_INTR_LOW_LEVEL);
+  esp_sleep_enable_gpio_wakeup();
+  esp_sleep_enable_timer_wakeup(seconds * 1000000ULL);
+  esp_light_sleep_start();
+  for (gpio_num_t pin : BUTTON_PINS) gpio_wakeup_disable(pin);
+  return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO;
+}
+
+void sleepWhileOff() {
+  // A firmware on probation has to stay reachable for the Mac to confirm it.
+  while (displayOff && haveTime && !firmwarePending && mode == DESK) {
+    uint32_t day, seconds;
+    localNow(day, seconds);
+    bool morning = day != offDay && seconds >= ON_HOUR * 3600UL && seconds < OFF_HOUR * 3600UL;
+    if (morning && millis() - awakeSince < MAC_WAIT_MS) return; // the Mac may still turn up
+    uint32_t untilOn = (seconds < ON_HOUR * 3600UL ? 0 : 86400UL) + ON_HOUR * 3600UL - seconds + 1;
+    if (lightSleep(morning ? MAC_CHECK_SECONDS : untilOn)) {
+      displayOff = false;
+      lastLeft = lastMiddle = lastRight = LOW; // the press that woke us does nothing else
+      connectWifi();
+      return;
+    }
+    awakeSince = millis();
+    if (!connectWifi(true)) awakeSince -= MAC_WAIT_MS; // no network here: straight back to sleep
+  }
+}
+
 void setup() {
+  // 80 MHz is the slowest clock Wi-Fi works at and plenty for this; it saves some
+  // 20 mA against the default 240 MHz.
+  setCpuFrequencyMhz(80);
   Serial.begin(115200);
 
   // A floating buzzer pin makes the buzzer whine.
@@ -913,6 +972,7 @@ void loop() {
   checkRollbackButtons();
   handleButtons();
   checkSchedule();
+  sleepWhileOff();
 
   static unsigned long lastSensors = 0;
   if (lastSensors == 0 || millis() - lastSensors >= SENSOR_INTERVAL_MS) {
@@ -925,4 +985,5 @@ void loop() {
     lastDraw = millis();
     draw();
   }
+  delay(5); // let the CPU idle instead of spinning; buttons and HTTP don't notice 5 ms
 }
