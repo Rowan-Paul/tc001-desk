@@ -47,7 +47,7 @@ def sprite_frames():
         for row, cells in enumerate(digits[int(char) * 4:int(char) * 4 + 4]):
             for column, cell in enumerate(cells):
                 if cell == "#":
-                    clock[y + row][x + column] = "h" if index < 2 else "m"
+                    clock[y + row][x + column] = "#"
     return {"1": cat, "2": ["".join(row) for row in clock]}
 
 
@@ -87,7 +87,7 @@ def render_page(spec, font, frames):
         for y, row in enumerate(frames[sprite]):
             for column, char in enumerate(row):
                 if char != ".":
-                    pixels[(column, y)] = (255, 201, 23) if char == "m" else WHITE
+                    pixels[(column, y)] = WHITE
         x = CAT_WIDTH + 1
     draw_text(pixels, font, x, 6, label, color)
     draw_text(pixels, font, WIDTH - 4 * len(value) + 1, 6, value, value_color)

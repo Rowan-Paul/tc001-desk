@@ -147,7 +147,6 @@ const uint16_t RED = matrix.Color(255, 30, 30);
 const uint16_t AMBER = matrix.Color(255, 140, 0);
 const uint16_t WHITE = matrix.Color(200, 200, 200);
 const uint16_t DIM = matrix.Color(40, 40, 40);
-const uint16_t MINUTE_YELLOW = matrix.Color(255, 201, 23);
 
 struct Page {
   char label[10];
@@ -446,17 +445,17 @@ void drawDigit(uint8_t x, uint8_t y, uint8_t digit, uint16_t color) {
   }
 }
 
-// Hours on rows 0-3, minutes in yellow on rows 4-7, in the sprite's 11 columns.
+// Hours on rows 0-3, minutes on rows 4-7, in the sprite's 11 columns.
 void drawClock(bool stale) {
   if (!haveTime) return;
   uint32_t day, seconds;
   localNow(day, seconds);
   uint8_t hours = seconds / 3600, minutes = seconds / 60 % 60;
-  uint16_t hourColor = stale ? DIM : WHITE, minuteColor = stale ? DIM : MINUTE_YELLOW;
-  drawDigit(2, 0, hours / 10, hourColor);
-  drawDigit(6, 0, hours % 10, hourColor);
-  drawDigit(2, 4, minutes / 10, minuteColor);
-  drawDigit(6, 4, minutes % 10, minuteColor);
+  uint16_t color = stale ? DIM : WHITE;
+  drawDigit(2, 0, hours / 10, color);
+  drawDigit(6, 0, hours % 10, color);
+  drawDigit(2, 4, minutes / 10, color);
+  drawDigit(6, 4, minutes % 10, color);
 }
 
 

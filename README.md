@@ -106,7 +106,7 @@ from 90%.
 
 | Page | Meaning | Source |
 |---|---|---|
-| clock + two numbers | home page: the time with the hours in white above the minutes in yellow; the orange number is the Claude session, the green one the Codex session | the Mac's clock, T3 Code provider logs in `~/.t3`, `~/.codex/sessions` |
+| clock + two numbers | home page: the time, hours above minutes; the orange number is the Claude session, the green one the Codex session | the Mac's clock, T3 Code provider logs in `~/.t3`, `~/.codex/sessions` |
 | `REVIEW` | open PRs requesting your review; hidden when there are none | `gh search prs` |
 | time + countdown | the current time. Before 16:00: the time until your next meeting from Morgen, behind a calendar icon, in blue (amber in the last 10 minutes; a bare number is minutes, `3h` is hours, from 100 minutes up). From 16:00: behind a red steam locomotive, in yellow, the minutes until the next train from Nijmegen Dukenburg to Zutphen or Arnhem | `rijdendetreinen.nl` departure board (undocumented) |
 | battery + sun | the clock's battery level and display brightness, in percent; the middle button opens brightness here | the clock's own `/state` |
