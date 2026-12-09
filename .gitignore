@@ -1,0 +1,9 @@
+.venv/
+.pio/
+secrets.ini
+backup/
+.clock-addresses
+ota_private.pem
+desk.log
+preview*.png
+__pycache__/
