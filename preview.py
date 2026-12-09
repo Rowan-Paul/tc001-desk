@@ -35,20 +35,10 @@ def load_font():
 
 
 def sprite_frames():
-    """The first cat frame and the clock, read straight from the firmware source."""
+    """The first cat frame, read straight from the firmware source."""
     source = (HERE / "src/main.cpp").read_text()
     start = source.index("CAT_FRAMES[")
-    cat = re.findall(r'"([.#]{%d})"' % CAT_WIDTH, source[start:source.index("CAT_ORDER[", start)])[:HEIGHT]
-    start = source.index("CLOCK_DIGITS[")
-    digits = re.findall(r'"([.#]{3})"', source[start:source.index("enum Sprite", start)])
-    clock = [["."] * CAT_WIDTH for _ in range(HEIGHT)]
-    for index, char in enumerate(time.strftime("%H%M")):
-        x, y = 2 + 4 * (index % 2), 4 * (index // 2)
-        for row, cells in enumerate(digits[int(char) * 4:int(char) * 4 + 4]):
-            for column, cell in enumerate(cells):
-                if cell == "#":
-                    clock[y + row][x + column] = "#"
-    return {"1": cat, "2": ["".join(row) for row in clock]}
+    return {"1": re.findall(r'"([.#]{%d})"' % CAT_WIDTH, source[start:source.index("CAT_ORDER[", start)])[:HEIGHT]}
 
 
 def draw_text(pixels, font, x, baseline, text, color):
@@ -83,7 +73,11 @@ def render_page(spec, font, frames):
     bar = int(bar)
     pixels = {}
     x = 0
-    if sprite in frames:
+    if sprite == "2":  # the clock: hours, a 2 px gap, minutes
+        draw_text(pixels, font, 0, 6, time.strftime("%H"), WHITE)
+        draw_text(pixels, font, 9, 6, time.strftime("%M"), WHITE)
+        x = 17
+    elif sprite in frames:
         for y, row in enumerate(frames[sprite]):
             for column, char in enumerate(row):
                 if char != ".":

@@ -111,14 +111,6 @@ const char *const CAT_FRAMES[4][MATRIX_HEIGHT] = {
 };
 const uint8_t CAT_ORDER[] = {0, 2, 1, 3};
 
-// Digits for the clock sprite: 3 wide, 4 high, so hours and minutes fit above each other.
-const char *const CLOCK_DIGITS[10][4] = {
-    {"###", "#.#", "#.#", "###"}, {".#.", "##.", ".#.", ".#."}, {"###", "..#", "#..", "###"},
-    {"###", ".##", "..#", "###"}, {"#.#", "###", "..#", "..#"}, {"###", "##.", "..#", "##."},
-    {"#..", "###", "#.#", "###"}, {"###", "..#", ".#.", ".#."}, {"###", "###", "#.#", "###"},
-    {"###", "#.#", "###", "..#"},
-};
-
 enum Sprite { SPRITE_NONE, SPRITE_CAT, SPRITE_CLOCK };
 
 const uint8_t THUMB_UP[8] PROGMEM = {
@@ -437,27 +429,18 @@ void drawCat(bool stale) {
   }
 }
 
-void drawDigit(uint8_t x, uint8_t y, uint8_t digit, uint16_t color) {
-  for (uint8_t row = 0; row < 4; row++) {
-    for (uint8_t column = 0; column < 3; column++) {
-      if (CLOCK_DIGITS[digit][row][column] == '#') matrix.drawPixel(x + column, y + row, color);
-    }
-  }
-}
-
-// Hours on rows 0-3, minutes on rows 4-7, in the sprite's 11 columns.
+// Hours and minutes in the small font on columns 0-15, a 2 px gap between them.
 void drawClock(bool stale) {
   if (!haveTime) return;
   uint32_t day, seconds;
   localNow(day, seconds);
-  uint8_t hours = seconds / 3600, minutes = seconds / 60 % 60;
+  char hours[3], minutes[3];
+  snprintf(hours, sizeof(hours), "%02lu", (unsigned long)(seconds / 3600));
+  snprintf(minutes, sizeof(minutes), "%02lu", (unsigned long)(seconds / 60 % 60));
   uint16_t color = stale ? DIM : WHITE;
-  drawDigit(2, 0, hours / 10, color);
-  drawDigit(6, 0, hours % 10, color);
-  drawDigit(2, 4, minutes / 10, color);
-  drawDigit(6, 4, minutes % 10, color);
+  drawSmallText(0, hours, color);
+  drawSmallText(9, minutes, color);
 }
-
 
 // A value right-aligned in [x, x + width) with a bar under it. Red from 90%.
 void drawMeter(uint8_t x, uint8_t width, const char *value, uint16_t valueColor, uint16_t barColor, int8_t bar) {
@@ -480,7 +463,7 @@ void drawDesk() {
   bool stale = !haveData || millis() - dataSince > DATA_STALE_MS;
   if (stale || pageCount == 0) {
     drawClock(true);
-    drawSmallText(CAT_WIDTH + 1, "zzz", DIM);
+    drawSmallText(17, "zzz", DIM);
     return;
   }
 
@@ -500,9 +483,15 @@ void drawDesk() {
   }
 
   if (page.value2[0]) {
-    // Dual page: two 9 px meters to the right of the sprite, each in its own colour.
-    drawMeter(12, 9, page.value, page.color, page.color, page.bar);
-    drawMeter(23, 9, page.value2, page.color2, page.color2, page.bar2);
+    // Dual page: two meters to the right of the sprite, each in its own colour; the
+    // clock is wider than the cat, so they shrink from 9 to 7 px next to it.
+    if (page.sprite == SPRITE_CLOCK) {
+      drawMeter(17, 7, page.value, page.color, page.color, page.bar);
+      drawMeter(25, 7, page.value2, page.color2, page.color2, page.bar2);
+    } else {
+      drawMeter(12, 9, page.value, page.color, page.color, page.bar);
+      drawMeter(23, 9, page.value2, page.color2, page.color2, page.bar2);
+    }
   } else {
     drawSmallText(page.sprite != SPRITE_NONE ? CAT_WIDTH + 1 : 0, page.label, page.color);
     drawMeter(0, MATRIX_WIDTH, page.value, page.color2, page.color, page.bar);

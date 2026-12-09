@@ -370,7 +370,7 @@ def meter(color, used):
 
 def build_pages(args, done):
     """Return (pages, review_pr, next_train). The clock page is added per tick."""
-    # Home page: the clock (hours above minutes), Claude's number, Codex's number.
+    # Home page: the time, Claude's number, Codex's number.
     pages = ["|%s|%d|%s" % (meter(CLAUDE, session("claude", claude_session)), SPRITE_CLOCK,
                             meter(CHATGPT, session("codex", codex_session)))]
     review = None
