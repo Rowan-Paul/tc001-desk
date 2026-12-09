@@ -4,12 +4,13 @@
     .venv/bin/python preview.py out.png "CLAUDE|D97757|17|17|0" "CPU|C8C8C8|22|-1|1"
 
 Each page is "label|RRGGBB|value|bar|sprite", the same format desk.py sends.
-Sprite 1 is the cat, 2 the crab. A page starting with "@" is a picture, as built
+Sprite 1 is the cat, 2 the clock (at the current time). A page starting with "@" is a picture, as built
 by desk.image_page().
 """
 import pathlib
 import re
 import sys
+import time
 
 from PIL import Image, ImageDraw
 
@@ -34,14 +35,20 @@ def load_font():
 
 
 def sprite_frames():
-    """Read the first frame of each sprite straight from the firmware source."""
+    """The first cat frame and the clock, read straight from the firmware source."""
     source = (HERE / "src/main.cpp").read_text()
-    frames = {}
-    for sprite, (name, until) in {"1": ("CAT_FRAMES[", "CAT_ORDER["), "2": ("CRAB_FRAMES[", "enum Sprite")}.items():
-        start = source.index(name)
-        rows = re.findall(r'"([.#o]{%d})"' % CAT_WIDTH, source[start:source.index(until, start)])
-        frames[sprite] = rows[:HEIGHT]
-    return frames
+    start = source.index("CAT_FRAMES[")
+    cat = re.findall(r'"([.#]{%d})"' % CAT_WIDTH, source[start:source.index("CAT_ORDER[", start)])[:HEIGHT]
+    start = source.index("CLOCK_DIGITS[")
+    digits = re.findall(r'"([.#]{3})"', source[start:source.index("enum Sprite", start)])
+    clock = [["."] * CAT_WIDTH for _ in range(HEIGHT)]
+    for index, char in enumerate(time.strftime("%H%M")):
+        x, y = 2 + 4 * (index % 2), 4 * (index // 2)
+        for row, cells in enumerate(digits[int(char) * 4:int(char) * 4 + 4]):
+            for column, cell in enumerate(cells):
+                if cell == "#":
+                    clock[y + row][x + column] = "h" if index < 2 else "m"
+    return {"1": cat, "2": ["".join(row) for row in clock]}
 
 
 def draw_text(pixels, font, x, baseline, text, color):
@@ -77,11 +84,10 @@ def render_page(spec, font, frames):
     pixels = {}
     x = 0
     if sprite in frames:
-        body = WHITE if sprite == "1" else (217, 119, 87)
         for y, row in enumerate(frames[sprite]):
             for column, char in enumerate(row):
                 if char != ".":
-                    pixels[(column, y)] = (255, 255, 255) if char == "o" else body
+                    pixels[(column, y)] = (255, 201, 23) if char == "m" else WHITE
         x = CAT_WIDTH + 1
     draw_text(pixels, font, x, 6, label, color)
     draw_text(pixels, font, WIDTH - 4 * len(value) + 1, 6, value, value_color)

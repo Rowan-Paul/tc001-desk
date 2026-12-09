@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Mac side of the TC001 desk display.
 
-Feeds the clock the Mac's CPU load (cat speed) and a set of pages: PRs to review
+Feeds the clock the time, the Mac's CPU load (cat speed) and a set of pages: PRs to review
 and how much of the current 5-hour session each AI subscription has used. PRs that request your review can be answered on the clock; the button
 decision becomes a GitHub review through the `gh` CLI.
 
@@ -51,7 +51,7 @@ STATION = "nmd"  # Nijmegen Dukenburg
 TRAIN_DESTINATIONS = ("Zutphen", "Arnhem")  # only trains that end here count
 
 MODE_SENT = 3  # matches enum Mode in src/main.cpp
-SPRITE_NONE, SPRITE_CAT, SPRITE_CRAB, SPRITE_ALTERNATE = range(4)  # enum Sprite
+SPRITE_NONE, SPRITE_CAT, SPRITE_CLOCK = range(3)  # enum Sprite
 
 
 def gh(*args):
@@ -370,8 +370,8 @@ def meter(color, used):
 
 def build_pages(args, done):
     """Return (pages, review_pr, next_train). The clock page is added per tick."""
-    # Home page: the crab (its speed is the CPU load), Claude's number, Codex's number.
-    pages = ["|%s|%d|%s" % (meter(CLAUDE, session("claude", claude_session)), SPRITE_CRAB,
+    # Home page: the clock (hours above minutes), Claude's number, Codex's number.
+    pages = ["|%s|%d|%s" % (meter(CLAUDE, session("claude", claude_session)), SPRITE_CLOCK,
                             meter(CHATGPT, session("codex", codex_session)))]
     review = None
 

@@ -3,8 +3,8 @@
 // The clock only serves HTTP; desk.py on the Mac pushes data to it and polls it.
 //
 // Desk mode: shows one of the pages the Mac sends; left/right switch page. A plain page is a label, a
-// right-aligned value and an optional bar. A dual page has a sprite (cat or crab)
-// that moves faster as the Mac's CPU load rises, plus two coloured meters. An image
+// right-aligned value and an optional bar. A dual page has a sprite (a cat that runs
+// faster as the Mac's CPU load rises, or a clock) plus two coloured meters. An image
 // page is a full 32x8 picture drawn by the Mac. Left/right
 // buttons switch pages. When a PR waits for review, the top-right pixel blinks and
 // the middle button opens it.
@@ -111,27 +111,15 @@ const char *const CAT_FRAMES[4][MATRIX_HEIGHT] = {
 };
 const uint8_t CAT_ORDER[] = {0, 2, 1, 3};
 
-// Crab, scuttling on the spot. 'o' is an eye.
-const char *const CRAB_FRAMES[2][MATRIX_HEIGHT] = {
-    {"##.......##",
-     "#..o...o..#",
-     ".#.#...#.#.",
-     "..#######..",
-     ".#########.",
-     "..#######..",
-     ".#.#...#.#.",
-     "#..#...#..#"},
-    {".#.......#.",
-     "##.o...o.##",
-     ".#.#...#.#.",
-     "..#######..",
-     ".#########.",
-     "..#######..",
-     "#.#.....#.#",
-     ".#.......#."},
+// Digits for the clock sprite: 3 wide, 4 high, so hours and minutes fit above each other.
+const char *const CLOCK_DIGITS[10][4] = {
+    {"###", "#.#", "#.#", "###"}, {".#.", "##.", ".#.", ".#."}, {"###", "..#", "#..", "###"},
+    {"###", ".##", "..#", "###"}, {"#.#", "###", "..#", "..#"}, {"###", "##.", "..#", "##."},
+    {"#..", "###", "#.#", "###"}, {"###", "..#", ".#.", ".#."}, {"###", "###", "#.#", "###"},
+    {"###", "#.#", "###", "..#"},
 };
 
-enum Sprite { SPRITE_NONE, SPRITE_CAT, SPRITE_CRAB, SPRITE_ALTERNATE };
+enum Sprite { SPRITE_NONE, SPRITE_CAT, SPRITE_CLOCK };
 
 const uint8_t THUMB_UP[8] PROGMEM = {
     0b00001000,
@@ -159,8 +147,7 @@ const uint16_t RED = matrix.Color(255, 30, 30);
 const uint16_t AMBER = matrix.Color(255, 140, 0);
 const uint16_t WHITE = matrix.Color(200, 200, 200);
 const uint16_t DIM = matrix.Color(40, 40, 40);
-const uint16_t CRAB_ORANGE = matrix.Color(217, 119, 87);
-const uint16_t EYE_WHITE = matrix.Color(255, 255, 255);
+const uint16_t MINUTE_YELLOW = matrix.Color(255, 201, 23);
 
 struct Page {
   char label[10];
@@ -205,9 +192,6 @@ unsigned long dataSince = 0;
 bool haveData = false;
 uint8_t catStep = 0;
 unsigned long catSince = 0;
-uint8_t crabStep = 0;
-unsigned long crabSince = 0;
-bool alternateCrab = false; // which animal a SPRITE_ALTERNATE page shows this round
 
 // Review state
 String prId;       // chosen by the Mac side; empty when nothing waits for review
@@ -380,7 +364,7 @@ void handleData() {
     pages[i].color = matrix.Color(rgb >> 16, (rgb >> 8) & 0xFF, rgb & 0xFF);
     field(raw, 2).toCharArray(pages[i].value, sizeof(pages[i].value));
     pages[i].bar = constrain(field(raw, 3).toInt(), -1, 100);
-    pages[i].sprite = constrain(field(raw, 4).toInt(), SPRITE_NONE, SPRITE_ALTERNATE);
+    pages[i].sprite = constrain(field(raw, 4).toInt(), SPRITE_NONE, SPRITE_CLOCK);
     String hex2 = field(raw, 5);
     uint32_t rgb2 = strtoul(hex2.c_str(), nullptr, 16);
     pages[i].color2 = hex2.length() ? matrix.Color(rgb2 >> 16, (rgb2 >> 8) & 0xFF, rgb2 & 0xFF) : WHITE;
@@ -454,25 +438,27 @@ void drawCat(bool stale) {
   }
 }
 
-void drawCrab(bool stale) {
-  unsigned long interval = 800 - cpu * 7; // 800 ms idle, 100 ms at full load
-  if (!stale && millis() - crabSince >= interval) {
-    crabSince = millis();
-    crabStep ^= 1;
-  }
-  uint16_t color = stale ? DIM : (cpu >= 80 ? RED : CRAB_ORANGE);
-  for (uint8_t y = 0; y < MATRIX_HEIGHT; y++) {
-    for (uint8_t x = 0; x < CAT_WIDTH; x++) {
-      char pixel = CRAB_FRAMES[crabStep][y][x];
-      if (pixel != '.') matrix.drawPixel(x, y, pixel == 'o' && !stale ? EYE_WHITE : color);
+void drawDigit(uint8_t x, uint8_t y, uint8_t digit, uint16_t color) {
+  for (uint8_t row = 0; row < 4; row++) {
+    for (uint8_t column = 0; column < 3; column++) {
+      if (CLOCK_DIGITS[digit][row][column] == '#') matrix.drawPixel(x + column, y + row, color);
     }
   }
 }
 
-void nextPage(uint8_t index) {
-  pageIndex = index;
-  if (pages[pageIndex].sprite == SPRITE_ALTERNATE) alternateCrab = !alternateCrab;
+// Hours on rows 0-3, minutes in yellow on rows 4-7, in the sprite's 11 columns.
+void drawClock(bool stale) {
+  if (!haveTime) return;
+  uint32_t day, seconds;
+  localNow(day, seconds);
+  uint8_t hours = seconds / 3600, minutes = seconds / 60 % 60;
+  uint16_t hourColor = stale ? DIM : WHITE, minuteColor = stale ? DIM : MINUTE_YELLOW;
+  drawDigit(2, 0, hours / 10, hourColor);
+  drawDigit(6, 0, hours % 10, hourColor);
+  drawDigit(2, 4, minutes / 10, minuteColor);
+  drawDigit(6, 4, minutes % 10, minuteColor);
 }
+
 
 // A value right-aligned in [x, x + width) with a bar under it. Red from 90%.
 void drawMeter(uint8_t x, uint8_t width, const char *value, uint16_t valueColor, uint16_t barColor, int8_t bar) {
@@ -494,7 +480,7 @@ void drawReviewBlink() {
 void drawDesk() {
   bool stale = !haveData || millis() - dataSince > DATA_STALE_MS;
   if (stale || pageCount == 0) {
-    drawCrab(true);
+    drawClock(true);
     drawSmallText(CAT_WIDTH + 1, "zzz", DIM);
     return;
   }
@@ -508,10 +494,9 @@ void drawDesk() {
     drawReviewBlink();
     return;
   }
-  bool crab = page.sprite == SPRITE_CRAB || (page.sprite == SPRITE_ALTERNATE && alternateCrab);
-  if (crab) {
-    drawCrab(false);
-  } else if (page.sprite != SPRITE_NONE) {
+  if (page.sprite == SPRITE_CLOCK) {
+    drawClock(false);
+  } else if (page.sprite == SPRITE_CAT) {
     drawCat(false);
   }
 
@@ -543,7 +528,7 @@ void handleButtons() {
     } else if (middle && prId.length()) {
       setMode(SHOW_PR);
     } else if ((left || right) && pageCount > 0) {
-      nextPage((pageIndex + (right ? 1 : pageCount - 1)) % pageCount);
+      pageIndex = (pageIndex + (right ? 1 : pageCount - 1)) % pageCount;
     }
     return;
   }
