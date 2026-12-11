@@ -38,6 +38,7 @@ ADDRESSES = HERE / ".clock-addresses"  # where the clock was found before, newes
 CALENDAR_SECONDS = 300  # Morgen allows 300 points per 15 minutes; a list costs 10
 
 AMBER, WHITE = "FF8C00", "C8C8C8"
+MINUTE_GREY = "787878"  # as in the firmware
 CLAUDE, CHATGPT = "D97757", "10A37F"
 NS_YELLOW = "FFC917"
 MEETING_BLUE = "4DA3FF"
@@ -234,12 +235,16 @@ def clock_page(leaves, meetings):
     """
     now = datetime.datetime.now().astimezone()
     grid = [["."] * 32 for _ in range(8)]
-    stamp_number(grid, 16, time.strftime("%H:%M"), "0")
-    palette = [WHITE, WHITE, "FF1E1E", MEETING_BLUE]
+    # The same time as the home page: TomThumb digits, white hours, grey minutes.
+    for x, text, color in ((0, time.strftime("%H"), "0"), (8, time.strftime("%M"), "5")):
+        for digit in text:
+            stamp(grid, x, 1, CLOCK_DIGITS[digit], color)
+            x += len(CLOCK_DIGITS[digit][0]) + 1
+    palette = [WHITE, WHITE, "FF1E1E", MEETING_BLUE, "000000", MINUTE_GREY]
     if now.hour >= TRAIN_FROM_HOUR:
         minutes = int((leaves - now).total_seconds() // 60) if leaves else -1
         if 0 <= minutes < 100:
-            palette[1:] = [TRAIN_RED, TRAIN_BLUE, NS_YELLOW, TRAIN_GREY]
+            palette[1:5] = [TRAIN_RED, TRAIN_BLUE, NS_YELLOW, TRAIN_GREY]
             stamp(grid, 18, 1, TRAIN, "1")
             stamp(grid, 18, 1, TRAIN_WINDOW, "2")
             stamp(grid, 18, 1, TRAIN_WHEELS, "4")
@@ -269,6 +274,13 @@ DIGITS = {  # 3x5 digits for picture pages
     "6": ("###", "#..", "###", "#.#", "###"), "7": ("###", "..#", ".#.", ".#.", ".#."),
     "8": ("###", "#.#", "###", "#.#", "###"), "9": ("###", "#.#", "###", "..#", "###"),
     ":": (".", "#", ".", "#", "."), "h": ("#..", "#..", "###", "#.#", "#.#"),
+}
+CLOCK_DIGITS = {  # the firmware's TomThumb digits, so the time matches the home page
+    "0": (".##", "#.#", "#.#", "#.#", "##."), "1": (".#", "##", ".#", ".#", ".#"),
+    "2": ("##.", "..#", ".#.", "#..", "###"), "3": ("##.", "..#", ".#.", "..#", "##."),
+    "4": ("#.#", "#.#", "###", "..#", "..#"), "5": ("###", "#..", "##.", "..#", "##."),
+    "6": (".##", "#..", "###", "#.#", "###"), "7": ("###", "..#", ".#.", "#..", "#.."),
+    "8": ("###", "#.#", "###", "#.#", "###"), "9": ("###", "#.#", "###", "..#", "##."),
 }
 CALENDAR = ("#####", "#####", "#...#", "#...#", "#####")
 TRAIN = (".#.###", ".#.#.#", "######", "######", "......")  # a steam locomotive, facing left
