@@ -263,6 +263,7 @@ void checkSchedule() {
 
 // Device readings, refreshed every SENSOR_INTERVAL_MS.
 int batteryRaw = 0;
+float batteryMv = 0; // smoothed voltage at the battery pin, after the board's divider
 int lightRaw = 0;
 float temperature = 0;
 float humidity = 0;
@@ -285,6 +286,12 @@ bool readClimate() {
 
 void readSensors() {
   batteryRaw = analogRead(PIN_BATTERY);
+  // One read swings by tens of millivolts with the LED load, so average 16 calibrated
+  // reads and ease the result; the Mac turns it into a percentage.
+  uint32_t sum = 0;
+  for (uint8_t i = 0; i < 16; i++) sum += analogReadMilliVolts(PIN_BATTERY);
+  float mv = sum / 16.0;
+  batteryMv = batteryMv == 0 ? mv : batteryMv * 0.8 + mv * 0.2;
   lightRaw = analogRead(PIN_LIGHT);
   // Dark room -> 5%, bright room -> 80%, eased so it doesn't flicker.
   float target = constrain(map(lightRaw, 300, 3500, 5, 80), 5, 80);
@@ -297,11 +304,8 @@ String firmwareMd5;           // of the running firmware, so the Mac can tell wh
 bool firmwarePending = false; // freshly updated and not yet proven to work
 
 String stateJson() {
-  // AWTRIX's range for this battery divider (475-665), which is on a 10-bit scale;
-  // analogRead() here is 12-bit.
-  int battery = constrain(map(batteryRaw / 4, 475, 665, 0, 100), 0, 100);
   String json = "{\"id\":\"" + prId + "\",\"decision\":\"" + decision + "\",\"mode\":" + String((int)mode);
-  json += ",\"battery\":" + String(battery) + ",\"battery_raw\":" + String(batteryRaw);
+  json += ",\"battery_mv\":" + String((int)batteryMv) + ",\"battery_raw\":" + String(batteryRaw);
   json += ",\"light_raw\":" + String(lightRaw) + ",\"brightness\":" + String(brightnessPercent());
   json += ",\"auto\":" + String(autoBrightness ? 1 : 0) + ",\"display\":" + String(displayOff ? 0 : 1);
   if (climateOk) json += ",\"temperature\":" + String(temperature, 1) + ",\"humidity\":" + String(humidity, 0);

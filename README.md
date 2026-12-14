@@ -20,6 +20,10 @@ PRs that request your review can be approved or rejected with the clock's button
   pair and flash once over USB:
   `openssl ecparam -name prime256v1 -genkey -noout -out ota_private.pem`, then put
   the output of `openssl ec -in ota_private.pem -pubout` in `src/ota_pubkey.h`.
+- `battery.csv`: one battery reading a minute from `desk.py` (time, pin millivolts,
+  brightness, display on). The clock reports the battery pin voltage; `desk.py` turns
+  it into a percentage between `BATTERY_EMPTY_MV` and `BATTERY_FULL_MV`. To recalibrate,
+  let the clock run flat off USB: the last reading before it disappears is empty. Not in git.
 - `backup/`: the stock firmware dump, for restoring the clock. Not in git.
 
 ## Setup

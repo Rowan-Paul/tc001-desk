@@ -7,3 +7,4 @@ ota_private.pem
 desk.log
 preview*.png
 __pycache__/
+battery.csv

@@ -35,6 +35,11 @@ SEARCH_SECONDS = 30  # pause after a search that found nothing; doubles up to SE
 SEARCH_MAX = 600
 SCAN_LIMIT = 1024    # never ask more addresses than this
 ADDRESSES = HERE / ".clock-addresses"  # where the clock was found before, newest first
+# Battery pin voltage (after the board's divider) for 0% and 100%. The clock dies well
+# before the cell is flat (likely its regulator, around 3.7 V). Set from battery.csv.
+BATTERY_EMPTY_MV = 2030
+BATTERY_FULL_MV = 2270  # on USB the pin reads about 2300
+BATTERY_LOG = HERE / "battery.csv"  # one reading a minute, to calibrate the two above
 CALENDAR_SECONDS = 300  # Morgen allows 300 points per 15 minutes; a list costs 10
 
 AMBER, WHITE = "FF8C00", "C8C8C8"
@@ -343,12 +348,23 @@ def todays_meetings(key):
     return sorted(set(starts))
 
 
+def battery_percent(millivolts):
+    return max(0, min(100, round((millivolts - BATTERY_EMPTY_MV) * 100 / (BATTERY_FULL_MV - BATTERY_EMPTY_MV))))
+
+
+def log_battery(state):
+    """Appends the battery reading; the last line before the clock vanishes marks empty."""
+    with BATTERY_LOG.open("a") as log:
+        log.write("%s,%d,%d,%d\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), state["battery_mv"],
+                                    state["brightness"], state["display"]))
+
+
 def device_page(state):
     """Battery level and display brightness of the clock itself, both in percent.
 
     Sent as the settings page: there the clock's middle button opens brightness.
     """
-    battery = state["battery"]
+    battery = battery_percent(state["battery_mv"])
     grid = [["."] * 32 for _ in range(8)]
     # Battery outline with a nub, filled from the left; green, amber or red by level.
     stamp(grid, 0, 1, ("#####.", "#...##", "#...##", "#...##", "#####."), "0")
@@ -437,6 +453,7 @@ def main():
     state = None  # last /state answer; holds the clock's own readings
     next_slow = 0
     meetings, next_calendar = [], 0
+    next_battery_log = 0
 
     while True:
         if morgen_key and time.time() >= next_calendar:
@@ -460,7 +477,7 @@ def main():
             now = time.localtime()
             fields = {"cpu": cpu_percent(), "day": datetime.date.today().toordinal(),
                       "time": now.tm_hour * 3600 + now.tm_min * 60 + now.tm_sec}
-            if state and "battery" in state:
+            if state and "battery_mv" in state:
                 fields["settings"] = len(shown)
                 shown.append(device_page(state))
             shown += pages[1:]
@@ -469,6 +486,9 @@ def main():
             answer = clock.post("/data", **fields)
             # /data answers with the state; firmware from before that only says "ok".
             state = json.loads(answer) if answer.startswith(b"{") else clock.state()
+            if "battery_mv" in state and time.time() >= next_battery_log:
+                next_battery_log = time.time() + 60
+                log_battery(state)
             wanted = review["id"] if review else ""
             if state["mode"] == MODE_SENT and review and state["id"] == review["id"] \
                     and state["decision"] in ("up", "down"):
